@@ -1,0 +1,144 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://ui/hud.gd" id="1_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.06, 0.07, 0.11, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.55, 0.58, 0.72, 0.55)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0.14, 0.08, 0.1, 0.9)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.82, 0.18, 0.24, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_en_fill"]
+bg_color = Color(0.32, 0.72, 0.96, 1)
+
+[node name="HUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="TopLeft" type="PanelContainer" parent="."]
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 368.0
+offset_bottom = 136.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="VBox" type="VBoxContainer" parent="TopLeft"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="Title" type="Label" parent="TopLeft/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.78, 1)
+theme_override_font_sizes/font_size = 18
+text = "DARK KNIGHT  //  M1 白盒原型"
+
+[node name="HPLabel" type="Label" parent="TopLeft/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "HP  100 / 100"
+
+[node name="HPBar" type="ProgressBar" parent="TopLeft/VBox"]
+custom_minimum_size = Vector2(310, 14)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+value = 100.0
+show_percentage = false
+
+[node name="EnergyLabel" type="Label" parent="TopLeft/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "SOUL  45 / 100  (Q 治疗需35)"
+
+[node name="EnergyBar" type="ProgressBar" parent="TopLeft/VBox"]
+custom_minimum_size = Vector2(310, 11)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_en_fill")
+value = 45.0
+show_percentage = false
+
+[node name="DebugPanel" type="PanelContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -480.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 154.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Margin" type="MarginContainer" parent="DebugPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="DebugPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DebugTitle" type="Label" parent="DebugPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.82, 0.42, 1)
+theme_override_font_sizes/font_size = 14
+text = "DEBUG HUD (F1 折叠) — 能力锁实时测试"
+
+[node name="DebugInfo" type="Label" parent="DebugPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Loading..."
+
+[node name="AbilityRow" type="HBoxContainer" parent="DebugPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ChkDash" type="CheckBox" parent="DebugPanel/Margin/VBox/AbilityRow"]
+layout_mode = 2
+button_pressed = true
+text = "冲刺 (Dash)"
+
+[node name="ChkWall" type="CheckBox" parent="DebugPanel/Margin/VBox/AbilityRow"]
+layout_mode = 2
+button_pressed = true
+text = "蹬墙跳"
+
+[node name="ChkDoubleJump" type="CheckBox" parent="DebugPanel/Margin/VBox/AbilityRow"]
+layout_mode = 2
+button_pressed = true
+text = "二段跳"
+
+[node name="ControlsBar" type="PanelContainer" parent="."]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -590.0
+offset_top = -54.0
+offset_right = 590.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Label" type="Label" parent="ControlsBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.89, 0.96, 0.95)
+theme_override_font_sizes/font_size = 14
+text = "  A/D 移动  |  Space/K 跳 (S+跳 下穿)  |  J/左键 斩击/处决  |  L/右键 精准弹反  |  Shift/C 冲刺躲红光  |  Q 治疗  |  E 篝火  |  R 重置  |  支持手柄  "
+horizontal_alignment = 1
+vertical_alignment = 1

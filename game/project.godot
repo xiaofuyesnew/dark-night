@@ -1,0 +1,57 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Dark Knight"
+config/description="Modern 2D Metroidvania with Precision Parry Combat (Japanese Dark Fantasy)"
+run/main_scene="res://world/gym/gym_room.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+boot_splash/bg_color=Color(0.055, 0.06, 0.085, 1)
+
+[autoload]
+
+EventBus="*res://autoload/event_bus.gd"
+AudioManager="*res://autoload/audio_manager.gd"
+SaveManager="*res://autoload/save_manager.gd"
+GameManager="*res://autoload/game_manager.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[layer_names]
+
+2d_physics/layer_1="WorldSolid"
+2d_physics/layer_2="OneWayPlatform"
+2d_physics/layer_3="PlayerBody"
+2d_physics/layer_4="EnemyBody"
+2d_physics/layer_5="PlayerHurtbox"
+2d_physics/layer_6="EnemyHurtbox"
+2d_physics/layer_7="PlayerHitbox"
+2d_physics/layer_8="EnemyHitbox"
+2d_physics/layer_9="Hazard"
+2d_physics/layer_10="Interactable"
+2d_physics/layer_11="CameraZone"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.055, 0.063, 0.09, 1)
+anti_aliasing/quality/msaa_2d=2

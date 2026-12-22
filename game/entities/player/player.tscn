@@ -1,0 +1,96 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://entities/player/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://entities/player/player_config.gd" id="2_config"]
+[ext_resource type="Script" path="res://core/state_machine/state_machine.gd" id="3_sm"]
+[ext_resource type="Script" path="res://entities/player/states/player_idle.gd" id="4_idle"]
+[ext_resource type="Script" path="res://entities/player/states/player_run.gd" id="5_run"]
+[ext_resource type="Script" path="res://entities/player/states/player_jump.gd" id="6_jump"]
+[ext_resource type="Script" path="res://entities/player/states/player_fall.gd" id="7_fall"]
+[ext_resource type="Script" path="res://entities/player/states/player_wall_slide.gd" id="8_wall"]
+[ext_resource type="Script" path="res://entities/player/states/player_dash.gd" id="9_dash"]
+[ext_resource type="Script" path="res://entities/player/states/player_attack.gd" id="10_attack"]
+[ext_resource type="Script" path="res://entities/player/states/player_parry.gd" id="11_parry"]
+[ext_resource type="Script" path="res://entities/player/states/player_hurt.gd" id="12_hurt"]
+[ext_resource type="Script" path="res://entities/player/states/player_heal.gd" id="13_heal"]
+[ext_resource type="Script" path="res://entities/player/states/player_dead.gd" id="14_dead"]
+[ext_resource type="Script" path="res://core/combat/hurtbox.gd" id="15_hurtbox"]
+[ext_resource type="Script" path="res://core/combat/hitbox.gd" id="16_hitbox"]
+
+[sub_resource type="Resource" id="Resource_cfg"]
+script = ExtResource("2_config")
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(38, 92)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
+size = Vector2(36, 86)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_sword"]
+size = Vector2(104, 84)
+
+[node name="Player" type="CharacterBody2D" groups=["player"]]
+collision_layer = 4
+collision_mask = 3
+floor_snap_length = 10.0
+script = ExtResource("1_player")
+config = SubResource("Resource_cfg")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -46)
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("15_hurtbox")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(0, -45)
+shape = SubResource("RectangleShape2D_hurt")
+
+[node name="SwordHitbox" type="Area2D" parent="."]
+collision_layer = 64
+collision_mask = 32
+script = ExtResource("16_hitbox")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SwordHitbox"]
+position = Vector2(64, -48)
+shape = SubResource("RectangleShape2D_sword")
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
+script = ExtResource("3_sm")
+initial_state = NodePath("Idle")
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("4_idle")
+
+[node name="Run" type="Node" parent="StateMachine"]
+script = ExtResource("5_run")
+
+[node name="Jump" type="Node" parent="StateMachine"]
+script = ExtResource("6_jump")
+
+[node name="Fall" type="Node" parent="StateMachine"]
+script = ExtResource("7_fall")
+
+[node name="WallSlide" type="Node" parent="StateMachine"]
+script = ExtResource("8_wall")
+
+[node name="Dash" type="Node" parent="StateMachine"]
+script = ExtResource("9_dash")
+
+[node name="Attack" type="Node" parent="StateMachine"]
+script = ExtResource("10_attack")
+
+[node name="Parry" type="Node" parent="StateMachine"]
+script = ExtResource("11_parry")
+
+[node name="Hurt" type="Node" parent="StateMachine"]
+script = ExtResource("12_hurt")
+
+[node name="Heal" type="Node" parent="StateMachine"]
+script = ExtResource("13_heal")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("14_dead")
