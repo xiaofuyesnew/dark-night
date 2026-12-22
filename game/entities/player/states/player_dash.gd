@@ -19,6 +19,9 @@ func enter(_msg: Dictionary = {}) -> void:
 	# 冲刺期间给予短暂无敌帧，用于优雅闪避敌人的红光不可格挡技
 	player.invuln_timer = maxf(player.invuln_timer, player.config.dash_duration + 0.03)
 	player.hurtbox.invulnerable = true
+	player.trigger_squash(Vector2(1.34, 0.76))
+	if player.vfx_layer != null:
+		player.vfx_layer.spawn_dust_puff(player.global_position + Vector2(0, -18), Vector2(-float(_dash_dir), -0.15), 7, 200.0, Color(0.62, 0.82, 1.0, 0.8))
 	AudioManager.play("dash", 0.06, 0.0)
 
 

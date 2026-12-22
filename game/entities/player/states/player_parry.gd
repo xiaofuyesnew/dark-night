@@ -16,6 +16,7 @@ func enter(_msg: Dictionary = {}) -> void:
 		player.set_facing(1 if input_x > 0.0 else -1)
 	if player.is_on_floor():
 		player.velocity.x *= 0.25
+	player.trigger_squash(Vector2(1.14, 0.88))
 	AudioManager.play("slash", 0.12, -6.0)
 
 

@@ -11,13 +11,23 @@ func enter(msg: Dictionary = {}) -> void:
 		player.velocity.y = player.config.wall_jump_velocity.y
 		player.set_facing(push_dir)
 		player.wall_jump_lock_timer = player.config.wall_jump_lock_time
-		AudioManager.play("jump", 0.08, 0.0)
+		player.trigger_squash(Vector2(0.74, 1.28))
+		AudioManager.play("wall_jump", 0.08, 0.0)
+		if player.vfx_layer != null:
+			player.vfx_layer.spawn_wall_spark(player.global_position + Vector2(-float(push_dir) * 18.0, -48.0), push_dir, 7)
+			player.vfx_layer.spawn_dust_puff(player.global_position + Vector2(-float(push_dir) * 16.0, -32.0), Vector2(float(push_dir), -0.5), 5, 150.0)
 	elif is_double:
 		player.velocity.y = player.config.double_jump_velocity
-		AudioManager.play("jump", 0.05, 1.0)
+		player.trigger_squash(Vector2(0.72, 1.32))
+		AudioManager.play("double_jump", 0.05, 0.5)
+		if player.vfx_layer != null:
+			player.vfx_layer.spawn_jump_ring(player.global_position, true)
 	else:
 		player.velocity.y = player.config.jump_velocity
+		player.trigger_squash(Vector2(0.76, 1.28))
 		AudioManager.play("jump", 0.06, -1.0)
+		if player.vfx_layer != null:
+			player.vfx_layer.spawn_jump_ring(player.global_position, false)
 
 
 func physics_update(delta: float) -> void:

@@ -51,9 +51,16 @@ var visual_slash_timer: float = 0.0
 var visual_slash_duration: float = 0.14
 var visual_slash_style: int = 0 # 0/1/2 连段, 3 反击金斩, 4 处决红斩
 var visual_flash_timer: float = 0.0
+var squash_scale: Vector2 = Vector2.ONE
+var body_lean: float = 0.0
+var anim_time: float = 0.0
+var run_cycle: float = 0.0
+var _last_step_half: int = 0
+var _max_fall_vy: float = 0.0
 var _was_on_floor: bool = false
 var _cape_points: Array[Vector2] = []
 var _afterimage_timer: float = 0.0
+var _wall_spark_timer: float = 0.0
 
 var vfx_layer: CombatVFX = null
 
@@ -125,14 +132,27 @@ func _physics_process(delta: float) -> void:
 		if drop_through_timer <= 0.0:
 			set_collision_mask_value(2, true)
 
-	# 落地刷新土狼时间与二段跳次数
+	# 落地刷新土狼时间、二段跳次数，并按坠落速度触发挤压拉伸与冲击烟尘
 	if is_on_floor():
 		if not _was_on_floor:
-			AudioManager.play("land", 0.08, -4.0)
+			var impact_ratio: float = clampf(_max_fall_vy / 920.0, 0.25, 1.0)
+			trigger_squash(Vector2(1.0 + 0.30 * impact_ratio, 1.0 - 0.26 * impact_ratio))
+			if _max_fall_vy > 720.0:
+				AudioManager.play("land_heavy", 0.06, -1.0)
+				EventBus.camera_shake_requested.emit(4.2, 0.10, Vector2.DOWN)
+			else:
+				AudioManager.play("land", 0.08, -4.0)
+			if vfx_layer != null:
+				vfx_layer.spawn_dust_puff(global_position, Vector2(-0.9, -0.25), int(3 + impact_ratio * 4), 125.0 + impact_ratio * 80.0)
+				vfx_layer.spawn_dust_puff(global_position, Vector2(0.9, -0.25), int(3 + impact_ratio * 4), 125.0 + impact_ratio * 80.0)
+			_max_fall_vy = 0.0
 		coyote_timer = config.coyote_time
 		air_jumps_remaining = 1 if has_ability("double_jump") else 0
+	else:
+		_max_fall_vy = maxf(_max_fall_vy, velocity.y)
 	_was_on_floor = is_on_floor()
 
+	_update_procedural_anim(delta)
 	_update_cape(delta)
 	queue_redraw()
 
@@ -439,12 +459,68 @@ func _on_ability_toggled(ability_name: String, enabled: bool) -> void:
 	abilities[ability_name] = enabled
 
 
+func trigger_squash(target_scale: Vector2) -> void:
+	squash_scale = target_scale
+
+
 func spawn_dash_afterimage(delta: float) -> void:
 	_afterimage_timer -= delta
 	if _afterimage_timer <= 0.0:
-		_afterimage_timer = 0.032
+		_afterimage_timer = 0.028
 		if vfx_layer != null:
-			vfx_layer.spawn_afterimage(global_position, Vector2(BODY_WIDTH, BODY_HEIGHT), Color(0.55, 0.72, 1.0, 0.9))
+			vfx_layer.spawn_knight_afterimage(global_position, facing_dir, body_lean, squash_scale, Color(0.55, 0.78, 1.0, 0.92))
+
+
+func spawn_wall_slide_sparks(delta: float, wall_normal_x: int) -> void:
+	_wall_spark_timer -= delta
+	if _wall_spark_timer <= 0.0:
+		_wall_spark_timer = 0.075
+		if vfx_layer != null:
+			var wall_x: float = -float(wall_normal_x) * (BODY_WIDTH * 0.5 + 2.0)
+			vfx_layer.spawn_wall_spark(global_position + Vector2(wall_x, -54.0), wall_normal_x, 2)
+
+
+func _update_procedural_anim(delta: float) -> void:
+	anim_time += delta
+	# 挤压拉伸弹簧快速柔和回弹至 (1, 1)
+	squash_scale = squash_scale.lerp(Vector2.ONE, 1.0 - exp(-15.0 * delta))
+
+	var state_name: String = state_machine.get_current_state_name() if state_machine != null else "Idle"
+	var target_lean: float = 0.0
+
+	match state_name:
+		"Run":
+			var speed_ratio: float = clampf(absf(velocity.x) / maxf(config.move_speed, 1.0), 0.25, 1.25)
+			target_lean = float(facing_dir) * 0.21 * speed_ratio
+			run_cycle += delta * (13.5 * speed_ratio)
+			var step_half: int = int(floor(run_cycle / PI))
+			if step_half != _last_step_half:
+				_last_step_half = step_half
+				AudioManager.play("footstep", 0.14, -9.0)
+				if vfx_layer != null:
+					vfx_layer.spawn_dust_puff(global_position + Vector2(-facing_dir * 6.0, 0.0), Vector2(-float(facing_dir) * 0.85, -0.35), 3, 85.0)
+		"Dash":
+			target_lean = float(facing_dir) * 0.38
+		"Jump":
+			target_lean = float(facing_dir) * (0.06 if absf(velocity.x) > 40.0 else -0.05)
+		"Fall":
+			target_lean = float(facing_dir) * clampf(velocity.x / 1800.0, -0.14, 0.14)
+		"WallSlide":
+			target_lean = -float(facing_dir) * 0.12
+		"Attack":
+			target_lean = float(facing_dir) * 0.24
+		"Parry":
+			target_lean = -float(facing_dir) * 0.10
+		"Hurt":
+			target_lean = -float(facing_dir) * 0.28
+		"Heal":
+			target_lean = float(facing_dir) * 0.08
+		_:
+			# Idle 状态平滑复位步态周期
+			run_cycle = 0.0
+			_last_step_half = 0
+
+	body_lean = lerpf(body_lean, target_lean, 1.0 - exp(-16.0 * delta))
 
 
 func _update_cape(delta: float) -> void:
@@ -452,96 +528,293 @@ func _update_cape(delta: float) -> void:
 		return
 	var anchor: Vector2 = global_position + Vector2(-facing_dir * 8.0, -72.0)
 	_cape_points[0] = anchor
-	var wind := Vector2(-facing_dir * (110.0 + absf(velocity.x) * 0.25), 95.0 - velocity.y * 0.12)
+	# 跑步水平翻飞，下落时气流把披风剧烈向上吹卷，起跳时被向下拽拉
+	var wind_x: float = -facing_dir * (95.0 + absf(velocity.x) * 0.42)
+	var wind_y: float = 115.0 - velocity.y * 0.36
+	if is_on_floor() and absf(velocity.x) < 20.0:
+		wind_x += sin(anim_time * 2.4) * 18.0
+	var wind := Vector2(wind_x, wind_y)
+	var wind_dir: Vector2 = wind.normalized() if wind.length_squared() > 1.0 else Vector2(-facing_dir, 1.0).normalized()
 	for i in range(1, _cape_points.size()):
 		var prev: Vector2 = _cape_points[i - 1]
-		var target: Vector2 = prev + wind.normalized() * 16.0
-		_cape_points[i] = _cape_points[i].lerp(target, clampf(delta * 18.0, 0.0, 1.0))
+		var flutter: float = sin(anim_time * 11.0 - float(i) * 1.1) * (3.5 if absf(velocity.x) > 40.0 or not is_on_floor() else 1.2)
+		var target: Vector2 = prev + wind_dir * 16.5 + Vector2(0.0, flutter)
+		_cape_points[i] = _cape_points[i].lerp(target, clampf(delta * 20.0, 0.0, 1.0))
 		var diff: Vector2 = _cape_points[i] - prev
-		if diff.length() > 18.0:
-			_cape_points[i] = prev + diff.normalized() * 18.0
+		if diff.length() > 18.5:
+			_cape_points[i] = prev + diff.normalized() * 18.5
+
+
+func _draw_leg(hip: Vector2, foot: Vector2, knee_bend_dir: float, thigh_col: Color, shin_col: Color, trim_col: Color) -> void:
+	var mid: Vector2 = (hip + foot) * 0.5
+	var dist: float = hip.distance_to(foot)
+	var bend: float = clampf(16.0 - dist * 0.28, 3.0, 12.0)
+	var knee: Vector2 = mid + Vector2(knee_bend_dir * bend, -2.0)
+	draw_line(hip, knee, thigh_col, 9.0)
+	draw_line(knee, foot, shin_col, 8.0)
+	draw_line(knee, foot, trim_col, 2.0)
+	# 尖头骑士战靴
+	draw_line(foot, foot + Vector2(float(facing_dir) * 8.0, 0.0), shin_col, 6.0)
 
 
 func _draw() -> void:
 	if _cape_points.is_empty():
 		_init_cape()
-	# 无敌闪烁
 	var blink_alpha: float = 1.0
 	if invuln_timer > 0.0 and int(Time.get_ticks_msec() / 55) % 2 == 0:
 		blink_alpha = 0.42
 
-	# 1. 飘动暗红骑士披风
+	var state_name: String = state_machine.get_current_state_name() if state_machine != null else "Idle"
+	var f: float = float(facing_dir)
+	var is_apex: bool = not is_on_floor() and absf(velocity.y) < config.apex_velocity_threshold
+
+	# 1. 飘动暗红骑士披风（逐段绘制流线披风条带，杜绝高速转向时的多边形自相交三角剖分报错）
 	if _cape_points.size() >= 2:
-		var poly := PackedVector2Array()
-		for i in _cape_points.size():
-			var p: Vector2 = to_local(_cape_points[i])
-			poly.append(p + Vector2(0, -6.0 - i * 1.5))
-		for i in range(_cape_points.size() - 1, -1, -1):
-			var p: Vector2 = to_local(_cape_points[i])
-			poly.append(p + Vector2(0, 8.0 + i * 2.2))
-		draw_colored_polygon(poly, Color(0.56, 0.12, 0.18, 0.92 * blink_alpha))
+		var cape_col := Color(0.58, 0.11, 0.18, 0.92 * blink_alpha)
+		var cape_edge := Color(0.76, 0.20, 0.28, 0.85 * blink_alpha)
+		for i in range(_cape_points.size() - 1):
+			var p0: Vector2 = to_local(_cape_points[i])
+			var p1: Vector2 = to_local(_cape_points[i + 1])
+			var w: float = 14.0 + float(i) * 4.2
+			draw_line(p0, p1, cape_col, w, true)
+			draw_circle(p1, w * 0.48, cape_col)
+			draw_line(p0 + Vector2(0.0, -w * 0.45), p1 + Vector2(0.0, -w * 0.45), cape_edge, 2.0, true)
 
-	# 2. 暗黑骑士主体剪影（铠甲躯干 + 锐角头盔 + 发光眼缝）
-	var body_col: Color = Color(1.0, 1.0, 1.0, 1.0) if visual_flash_timer > 0.0 else Color(0.16, 0.19, 0.26, blink_alpha)
-	var trim_col := Color(0.72, 0.78, 0.88, blink_alpha)
-	var state_name: String = state_machine.get_current_state_name() if state_machine != null else ""
+	# 2. 应用以脚底 (0, 0) 为锚点的挤压拉伸变形，让起跳拉伸/落地压缩脚掌牢牢贴地
+	draw_set_transform(Vector2.ZERO, 0.0, squash_scale)
 
-	# 腿部与躯干
-	draw_rect(Rect2(-16, -68, 32, 68), body_col)
-	draw_rect(Rect2(-16, -68, 32, 68), trim_col, false, 2.0)
+	var body_col: Color = Color(1.0, 1.0, 1.0, 1.0) if visual_flash_timer > 0.0 else Color(0.16, 0.19, 0.27, blink_alpha)
+	var back_limb_col := Color(0.10, 0.12, 0.18, blink_alpha)
+	var front_shin_col := Color(0.32, 0.37, 0.49, blink_alpha)
+	var trim_col := Color(0.76, 0.82, 0.92, blink_alpha)
 
-	# 肩甲
+	# 根据动作状态计算躯干上下律动 & 前后双脚位置
+	var bob_y: float = 0.0
+	var hip_y: float = -34.0
+	var back_foot := Vector2(-f * 8.0, -2.0)
+	var front_foot := Vector2(f * 9.0, -2.0)
+
+	match state_name:
+		"Idle":
+			bob_y = sin(anim_time * 2.8) * 2.2
+			back_foot = Vector2(-f * 8.0, -2.0)
+			front_foot = Vector2(f * 10.0, -2.0)
+		"Run":
+			# 明显双倍频跑步上下颠簸 + 高辨识度前后大步交替！
+			bob_y = -absf(sin(run_cycle)) * 6.0 + 1.5
+			var f_swing: float = sin(run_cycle)
+			var b_swing: float = sin(run_cycle + PI)
+			front_foot = Vector2(f * f_swing * 21.0, minf(-2.0, cos(run_cycle) * 16.0 - 2.0))
+			back_foot = Vector2(f * b_swing * 21.0, minf(-2.0, cos(run_cycle + PI) * 16.0 - 2.0))
+		"Jump":
+			if is_apex:
+				bob_y = -4.0
+				front_foot = Vector2(f * 10.0, -17.0)
+				back_foot = Vector2(-f * 10.0, -14.0)
+			else:
+				# 起跳上升：前膝高抬、后腿蹬伸，剪影极其鲜明
+				bob_y = -5.0
+				front_foot = Vector2(f * 12.0, -25.0)
+				back_foot = Vector2(-f * 12.0, -3.0)
+		"Fall":
+			if is_apex:
+				bob_y = -3.0
+				front_foot = Vector2(f * 10.0, -16.0)
+				back_foot = Vector2(-f * 9.0, -14.0)
+			else:
+				# 急速下落：前腿下探准备着陆、后腿微屈上提
+				bob_y = -2.0
+				front_foot = Vector2(f * 11.0, -3.0)
+				back_foot = Vector2(-f * 14.0, -19.0)
+		"WallSlide":
+			bob_y = 2.0
+			front_foot = Vector2(f * 14.0, -22.0)
+			back_foot = Vector2(f * 6.0, -6.0)
+		"Dash":
+			bob_y = 5.0
+			front_foot = Vector2(f * 16.0, -14.0)
+			back_foot = Vector2(-f * 26.0, -10.0)
+		"Attack":
+			bob_y = 2.0
+			front_foot = Vector2(f * 17.0, -2.0)
+			back_foot = Vector2(-f * 15.0, -2.0)
+		"Parry":
+			bob_y = 4.0
+			front_foot = Vector2(f * 14.0, -2.0)
+			back_foot = Vector2(-f * 14.0, -2.0)
+		"Heal":
+			bob_y = 8.0 + sin(anim_time * 6.0) * 1.5
+			front_foot = Vector2(f * 10.0, -2.0)
+			back_foot = Vector2(-f * 12.0, -2.0)
+		"Hurt":
+			bob_y = -2.0
+			front_foot = Vector2(f * 10.0, -10.0)
+			back_foot = Vector2(-f * 10.0, -6.0)
+
+	var hip_origin := Vector2(sin(body_lean) * 10.0, hip_y + bob_y)
+
+	# 2a. 先画后腿（暗色调）
+	_draw_leg(hip_origin + Vector2(-f * 4.0, 0.0), back_foot, f, back_limb_col, Color(0.18, 0.21, 0.30, blink_alpha), Color(0.45, 0.5, 0.62, blink_alpha))
+
+	# 2b. 上半身（应用躯干前倾/后仰旋转，锚点在髋部）
+	var upper_xform := Transform2D(body_lean, hip_origin)
+	var upper_pts := func(local_p: Vector2) -> Vector2:
+		return upper_xform * local_p
+
+	# 胸甲躯干（从髋部向上 36px）
 	draw_colored_polygon(PackedVector2Array([
-		Vector2(-22, -66), Vector2(22, -66), Vector2(18, -52), Vector2(-18, -52)
-	]), Color(0.24, 0.28, 0.38, blink_alpha))
-
-	# 哥特尖角头盔
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-15, -68), Vector2(-14, -92), Vector2(-4, -98),
-		Vector2(6, -98), Vector2(15, -90), Vector2(15, -68)
+		upper_pts.call(Vector2(-13, 2)),
+		upper_pts.call(Vector2(13, 2)),
+		upper_pts.call(Vector2(16, -34)),
+		upper_pts.call(Vector2(-16, -34))
 	]), body_col)
-	# 发光骑士眼缝（反击就绪时发金光，平时发冷银光）
-	var eye_col: Color = Color(1.0, 0.85, 0.3) if riposte_ready_timer > 0.0 else Color(0.75, 0.92, 1.0)
-	draw_line(Vector2(facing_dir * 2.0, -82.0), Vector2(facing_dir * 12.0, -80.0), eye_col, 3.5)
+	draw_polyline(PackedVector2Array([
+		upper_pts.call(Vector2(-13, 2)),
+		upper_pts.call(Vector2(13, 2)),
+		upper_pts.call(Vector2(16, -34)),
+		upper_pts.call(Vector2(-16, -34)),
+		upper_pts.call(Vector2(-13, 2))
+	]), trim_col, 2.0)
 
-	# 3. 手持暗黑长剑（未挥砍时垂持/架起）
+	# 腰带与银扣
+	draw_line(upper_pts.call(Vector2(-13, -3)), upper_pts.call(Vector2(13, -3)), Color(0.55, 0.45, 0.32, blink_alpha), 4.0)
+
+	# 护肩
+	draw_colored_polygon(PackedVector2Array([
+		upper_pts.call(Vector2(-21, -34)),
+		upper_pts.call(Vector2(21, -34)),
+		upper_pts.call(Vector2(17, -21)),
+		upper_pts.call(Vector2(-17, -21))
+	]), Color(0.26, 0.31, 0.43, blink_alpha))
+
+	# 2c. 前腿（亮银护胫，与后腿形成一眼可见的奔跑/跳跃交错！）
+	_draw_leg(hip_origin + Vector2(f * 4.0, 0.0), front_foot, f, body_col, front_shin_col, trim_col)
+
+	# 2d. 哥特尖角头盔 + 随动作微晃的头缨 + 发光眼缝
+	var head_offset := Vector2(0.0, -35.0)
+	draw_colored_polygon(PackedVector2Array([
+		upper_pts.call(head_offset + Vector2(-14, 0)),
+		upper_pts.call(head_offset + Vector2(-13, -24)),
+		upper_pts.call(head_offset + Vector2(-3, -30)),
+		upper_pts.call(head_offset + Vector2(6, -30)),
+		upper_pts.call(head_offset + Vector2(14, -22)),
+		upper_pts.call(head_offset + Vector2(14, 0))
+	]), body_col)
+	draw_polyline(PackedVector2Array([
+		upper_pts.call(head_offset + Vector2(-14, 0)),
+		upper_pts.call(head_offset + Vector2(-13, -24)),
+		upper_pts.call(head_offset + Vector2(-3, -30)),
+		upper_pts.call(head_offset + Vector2(6, -30)),
+		upper_pts.call(head_offset + Vector2(14, -22)),
+		upper_pts.call(head_offset + Vector2(14, 0))
+	]), trim_col, 1.8)
+
+	# 头顶骑士冠角/红缨（跑步和跳跃时随风摆动，增强方向感）
+	var plume_tip: Vector2 = upper_pts.call(head_offset + Vector2(-f * (16.0 + absf(velocity.x) * 0.025), -26.0 + clampf(velocity.y * 0.015, -10.0, 12.0)))
+	draw_line(upper_pts.call(head_offset + Vector2(0.0, -29.0)), plume_tip, Color(0.86, 0.2, 0.26, blink_alpha), 4.0)
+
+	# 发光骑士眼缝（反击就绪时耀眼金光，冲刺时电蓝光，平时冷银光）
+	var eye_col: Color = Color(1.0, 0.86, 0.3) if riposte_ready_timer > 0.0 else (Color(0.55, 0.92, 1.0) if state_name == "Dash" else Color(0.78, 0.94, 1.0))
+	draw_line(upper_pts.call(head_offset + Vector2(f * 2.0, -14.0)), upper_pts.call(head_offset + Vector2(f * 12.0, -12.0)), eye_col, 3.6)
+
+	# 2e. 手臂与暗黑长剑（每个状态明显区分剑位！）
 	if visual_slash_timer <= 0.0:
 		if parry_phase == "perfect" or parry_phase == "guard":
-			# 举剑横挡架势
 			var blade_col: Color = Color(1.0, 0.92, 0.45) if parry_phase == "perfect" else Color(0.62, 0.82, 1.0)
-			draw_line(Vector2(facing_dir * 22.0, -78.0), Vector2(facing_dir * 22.0, -24.0), blade_col, 5.5)
-			var arc_col: Color = Color(1.0, 0.88, 0.35, 0.85) if parry_phase == "perfect" else Color(0.5, 0.75, 1.0, 0.55)
+			var p_top: Vector2 = upper_pts.call(Vector2(f * 24.0, -44.0))
+			var p_bot: Vector2 = upper_pts.call(Vector2(f * 24.0, 10.0))
+			draw_line(p_top, p_bot, blade_col, 5.5)
+			var arc_col: Color = Color(1.0, 0.88, 0.35, 0.88) if parry_phase == "perfect" else Color(0.5, 0.75, 1.0, 0.58)
 			var start_a: float = -0.95 if facing_dir > 0 else PI - 0.95
-			draw_arc(Vector2(facing_dir * 10.0, -52.0), 42.0, start_a, start_a + 1.9, 18, arc_col, 4.5 if parry_phase == "perfect" else 2.5)
+			draw_arc(upper_pts.call(Vector2(f * 10.0, -18.0)), 44.0, start_a, start_a + 1.9, 18, arc_col, 4.5 if parry_phase == "perfect" else 2.5)
 		else:
-			var hilt := Vector2(facing_dir * 10.0, -46.0)
-			var tip := Vector2(facing_dir * 38.0, -22.0 if state_name != "Run" else -36.0)
-			draw_line(hilt, tip, Color(0.82, 0.86, 0.94, blink_alpha), 4.0)
+			var shoulder: Vector2 = upper_xform * Vector2(f * 6.0, -24.0)
+			var hand: Vector2 = upper_xform * Vector2(f * 12.0, -10.0)
+			var tip: Vector2 = upper_xform * Vector2(f * 42.0, 12.0)
+			match state_name:
+				"Run":
+					# 奔跑时向后拖剑，随脚步轻幅摆动
+					var arm_sway: float = sin(run_cycle) * 5.0
+					hand = upper_pts.call(Vector2(-f * 10.0 + f * arm_sway * 0.4, -10.0))
+					tip = upper_pts.call(Vector2(-f * 50.0, -2.0 + arm_sway))
+				"Dash":
+					hand = upper_pts.call(Vector2(-f * 14.0, -12.0))
+					tip = upper_pts.call(Vector2(-f * 62.0, -12.0))
+				"Jump":
+					# 腾空上升：斜举长剑护胸
+					hand = upper_pts.call(Vector2(f * 14.0, -24.0))
+					tip = upper_pts.call(Vector2(f * 40.0, -52.0))
+				"Fall":
+					# 下落：高举过肩随时准备下斩
+					hand = upper_pts.call(Vector2(f * 10.0, -28.0))
+					tip = upper_pts.call(Vector2(-f * 26.0, -58.0))
+				"WallSlide":
+					# 贴墙：单手前撑墙面，剑斜挂身后
+					hand = upper_pts.call(Vector2(f * 16.0, -26.0))
+					tip = upper_pts.call(Vector2(-f * 34.0, -6.0))
+				"Heal":
+					# 治疗：剑尖垂直插地祈祷
+					hand = upper_pts.call(Vector2(f * 14.0, -16.0))
+					tip = Vector2(hand.x, -2.0)
+				_:
+					# Idle：自然斜垂，随呼吸轻摆
+					hand = upper_pts.call(Vector2(f * 12.0, -10.0))
+					tip = upper_pts.call(Vector2(f * 42.0, 12.0 + sin(anim_time * 2.8) * 1.5))
 
-	# 4. 锋利刀光弧线
+			draw_line(shoulder, hand, front_shin_col, 6.0)
+			draw_line(hand, tip, Color(0.86, 0.90, 0.98, blink_alpha), 4.2)
+			# 剑格十字护手
+			var sword_dir: Vector2 = (tip - hand).normalized()
+			var perp := Vector2(-sword_dir.y, sword_dir.x) * 7.0
+			draw_line(hand + sword_dir * 4.0 - perp, hand + sword_dir * 4.0 + perp, Color(0.92, 0.82, 0.56, blink_alpha), 3.0)
+
+	# 3. 恢复单位变换绘制锐利刀光与治疗光环（不受挤压缩放影响）
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 	if visual_slash_timer > 0.0:
 		var frac: float = visual_slash_timer / maxf(visual_slash_duration, 0.001)
 		var slash_col: Color
-		var radius: float = 84.0
+		var radius: float = 86.0
+		var a0: float = -1.25
+		var a1: float = 1.05
 		match visual_slash_style:
-			3:
-				slash_col = Color(1.0, 0.86, 0.32, frac)
-				radius = 104.0
-			4:
-				slash_col = Color(1.0, 0.22, 0.25, frac)
-				radius = 120.0
-			2:
-				slash_col = Color(0.85, 0.94, 1.0, frac)
-				radius = 96.0
-			_:
+			0:
+				# 第一斩：斜下劈
 				slash_col = Color(0.92, 0.95, 1.0, frac)
+				a0 = -1.35
+				a1 = 0.85
+			1:
+				# 第二斩：反手上挑（明显青银光）
+				slash_col = Color(0.72, 0.92, 1.0, frac)
+				a0 = -0.75
+				a1 = 1.35
+			2:
+				# 第三斩：重型大回旋横斩
+				slash_col = Color(0.85, 0.94, 1.0, frac)
+				radius = 102.0
+				a0 = -1.45
+				a1 = 1.25
+			3:
+				# 弹反金色反击斩
+				slash_col = Color(1.0, 0.86, 0.32, frac)
+				radius = 110.0
+				a0 = -1.35
+				a1 = 1.15
+			4:
+				# 处决黑红斩
+				slash_col = Color(1.0, 0.22, 0.25, frac)
+				radius = 124.0
+				a0 = -1.55
+				a1 = 1.35
 
-		var center := Vector2(facing_dir * 22.0, -50.0)
-		var a0: float = -1.25 if facing_dir > 0 else PI - 1.25
-		var a1: float = 1.05 if facing_dir > 0 else PI + 1.05
-		draw_arc(center, radius, a0, a1, 20, slash_col, 14.0 * frac)
-		draw_arc(center, radius - 14.0, a0 + 0.15, a1 - 0.15, 16, Color(1.0, 1.0, 1.0, frac * 0.75), 5.0 * frac)
+		var center := Vector2(f * 22.0, -52.0)
+		var start_ang: float = a0 if facing_dir > 0 else PI - a1
+		var end_ang: float = a1 if facing_dir > 0 else PI - a0
+		draw_arc(center, radius, start_ang, end_ang, 22, slash_col, 15.0 * frac)
+		draw_arc(center, radius - 14.0, start_ang + 0.14, end_ang - 0.14, 16, Color(1.0, 1.0, 1.0, frac * 0.78), 5.0 * frac)
+		if visual_slash_style == 3:
+			draw_line(center, center + Vector2(f * 135.0, 0.0), Color(1.0, 0.95, 0.65, frac), 6.0 * frac)
 
-	# 5. 治疗吟唱光环
 	if state_name == "Heal":
-		draw_arc(Vector2(0, -46), 44.0, 0.0, TAU, 24, Color(0.45, 0.95, 0.68, 0.85), 3.0)
+		var heal_r: float = 42.0 + sin(anim_time * 9.0) * 4.0
+		draw_arc(Vector2(0, -46), heal_r, 0.0, TAU, 24, Color(0.45, 0.95, 0.68, 0.85), 3.0)

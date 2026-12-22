@@ -55,6 +55,7 @@ func enter(_msg: Dictionary = {}) -> void:
 
 	player.visual_slash_duration = _hitbox_end - _hitbox_start + 0.05
 	player.visual_slash_timer = player.visual_slash_duration
+	player.trigger_squash(Vector2(1.18, 0.88) if _is_riposte else Vector2(1.12, 0.92))
 
 
 func exit() -> void:

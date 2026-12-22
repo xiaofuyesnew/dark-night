@@ -28,6 +28,63 @@ func spawn_afterimage(pos: Vector2, size: Vector2, color: Color) -> void:
 	})
 
 
+func spawn_knight_afterimage(pos: Vector2, facing: int, lean: float, squash: Vector2, color: Color) -> void:
+	_effects.append({
+		"type": "knight_afterimage",
+		"pos": pos,
+		"facing": facing,
+		"lean": lean,
+		"squash": squash,
+		"color": color,
+		"age": 0.0,
+		"duration": 0.22
+	})
+
+
+func spawn_dust_puff(pos: Vector2, dir: Vector2, count: int = 5, spread_speed: float = 110.0, color: Color = Color(0.68, 0.72, 0.82, 0.72)) -> void:
+	for i in count:
+		var vel := dir * randf_range(spread_speed * 0.4, spread_speed)
+		vel.x += randf_range(-spread_speed * 0.55, spread_speed * 0.55)
+		vel.y += randf_range(-spread_speed * 0.65, -15.0)
+		_effects.append({
+			"type": "dust",
+			"pos": pos + Vector2(randf_range(-8.0, 8.0), randf_range(-4.0, 0.0)),
+			"vel": vel,
+			"radius": randf_range(4.5, 9.5),
+			"color": color,
+			"age": 0.0,
+			"duration": randf_range(0.22, 0.38)
+		})
+
+
+func spawn_jump_ring(pos: Vector2, is_double: bool = false) -> void:
+	_effects.append({
+		"type": "jump_ring",
+		"pos": pos,
+		"is_double": is_double,
+		"color": Color(0.55, 0.86, 1.0, 0.92) if is_double else Color(0.84, 0.88, 0.96, 0.72),
+		"age": 0.0,
+		"duration": 0.28 if is_double else 0.20
+	})
+	if is_double:
+		spawn_dust_puff(pos, Vector2(0, 0.2), 8, 175.0, Color(0.62, 0.88, 1.0, 0.85))
+	else:
+		spawn_dust_puff(pos, Vector2(0, -0.35), 6, 130.0)
+
+
+func spawn_wall_spark(pos: Vector2, wall_normal_x: int, count: int = 3) -> void:
+	for i in count:
+		var vel := Vector2(float(wall_normal_x) * randf_range(60.0, 160.0), randf_range(-90.0, 35.0))
+		_effects.append({
+			"type": "spark",
+			"pos": pos + Vector2(0.0, randf_range(-10.0, 10.0)),
+			"vel": vel,
+			"color": Color(0.95, 0.84, 0.58),
+			"age": 0.0,
+			"duration": randf_range(0.14, 0.26)
+		})
+
+
 func spawn_crimson_flash(pos: Vector2) -> void:
 	_effects.append({
 		"type": "crimson_star",
@@ -150,6 +207,11 @@ func _process(delta: float) -> void:
 			vel.y += 780.0 * delta
 			fx["vel"] = vel
 			fx["pos"] = Vector2(fx["pos"]) + vel * delta
+		elif fx["type"] == "dust":
+			var dvel: Vector2 = fx["vel"]
+			dvel = dvel.lerp(Vector2(0.0, -18.0), clampf(delta * 6.5, 0.0, 1.0))
+			fx["vel"] = dvel
+			fx["pos"] = Vector2(fx["pos"]) + dvel * delta
 		if float(fx["age"]) >= float(fx["duration"]):
 			_effects.remove_at(i)
 
@@ -211,6 +273,36 @@ func _draw() -> void:
 				var c4: Color = fx["color"]
 				c4.a *= alpha * 0.45
 				draw_rect(Rect2(pos - Vector2(sz.x * 0.5, sz.y), sz), c4)
+			"knight_afterimage":
+				var facing_a: float = float(fx["facing"])
+				var lean_a: float = float(fx["lean"])
+				var sq_a: Vector2 = fx["squash"]
+				var c_k: Color = fx["color"]
+				c_k.a *= alpha * 0.48
+				draw_set_transform(pos, lean_a, sq_a)
+				draw_rect(Rect2(-14, -70, 28, 44), c_k)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(-13, -70), Vector2(-12, -92), Vector2(0, -98),
+					Vector2(13, -88), Vector2(13, -70)
+				]), c_k)
+				draw_line(Vector2(-facing_a * 8.0, -68.0), Vector2(-facing_a * 42.0, -34.0), c_k, 10.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"dust":
+				var r_d: float = float(fx["radius"]) * (0.75 + 0.65 * t)
+				var c_d: Color = fx["color"]
+				c_d.a *= alpha
+				draw_circle(pos, r_d, c_d)
+			"jump_ring":
+				var is_d: bool = bool(fx["is_double"])
+				var rx: float = lerpf(14.0, 62.0 if is_d else 44.0, 1.0 - pow(1.0 - t, 3.0))
+				var ry: float = rx * 0.28
+				var c_j: Color = fx["color"]
+				c_j.a *= alpha
+				var pts := PackedVector2Array()
+				for seg in 21:
+					var a: float = (float(seg) / 20.0) * TAU
+					pts.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+				draw_polyline(pts, c_j, maxf(1.5, (4.5 if is_d else 3.0) * alpha))
 
 	var font: Font = ThemeDB.fallback_font
 	for ft in _floating_texts:

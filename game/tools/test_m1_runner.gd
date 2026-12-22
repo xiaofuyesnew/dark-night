@@ -104,6 +104,24 @@ func _run_tests() -> void:
 	_check(res_arrow == "parried", "暗影箭可被完美弹反")
 	_check(arrow.reflected and arrow.velocity.x > 0.0, "暗影箭被完美弹反后反向高速弹回")
 
+	# 6. 验证行走与跳跃程序化动画反馈（真实模拟按住右移键奔跑 + 起跳拉伸变形）
+	GameManager._hitstop_active = false
+	Engine.time_scale = 1.0
+	player.global_position = Vector2(220, 1040)
+	player.velocity = Vector2.ZERO
+	player.state_machine.transition_to("Idle")
+	await get_tree().physics_frame
+	Input.action_press("move_right")
+	for _r in 25:
+		await get_tree().physics_frame
+	_check(player.state_machine.get_current_state_name() == "Run", "按住右移键进入 Run 状态 (实测=%s)" % player.state_machine.get_current_state_name())
+	_check(player.run_cycle > 0.5, "Run 状态推进步伐周期 run_cycle (实测=%.2f)" % player.run_cycle)
+	_check(absf(player.body_lean) > 0.08, "Run 状态产生明显前倾 body_lean (实测=%.2f)" % player.body_lean)
+	Input.action_release("move_right")
+
+	player.state_machine.transition_to("Jump", {"is_double": false})
+	_check(player.squash_scale.y > 1.15 and player.squash_scale.x < 0.9, "起跳瞬间触发竖向拉伸 squash_scale")
+
 	Engine.time_scale = 1.0
 	gym.queue_free()
 	await get_tree().process_frame

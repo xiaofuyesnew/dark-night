@@ -30,6 +30,7 @@ func physics_update(delta: float) -> void:
 	player.velocity.x = -float(_wall_normal_x) * 45.0
 	player.velocity.y = minf(player.velocity.y + player.config.gravity_fall * 0.45 * delta, player.config.wall_slide_speed)
 	player.perform_move_and_slide()
+	player.spawn_wall_slide_sparks(delta, _wall_normal_x)
 
 	if player.is_on_floor():
 		state_machine.transition_to("Idle")
