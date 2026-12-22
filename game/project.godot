@@ -48,10 +48,9 @@ window/stretch/aspect="expand"
 
 [physics]
 
-common/physics_ticks_per_second=60
 common/physics_interpolation=true
 
 [rendering]
 
-environment/defaults/default_clear_color=Color(0.055, 0.063, 0.09, 1)
 anti_aliasing/quality/msaa_2d=2
+environment/defaults/default_clear_color=Color(0.055, 0.063, 0.09, 1)

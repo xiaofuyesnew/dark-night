@@ -1,3 +1,4 @@
+@tool
 class_name Player
 extends CharacterBody2D
 
@@ -58,6 +59,10 @@ var vfx_layer: CombatVFX = null
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_init_cape()
+		queue_redraw()
+		return
 	if config == null:
 		config = PlayerConfig.new()
 	hp = config.max_hp
@@ -79,6 +84,8 @@ func _init_cape() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Engine.is_editor_hint():
+		return
 	if event.is_action_pressed("jump"):
 		jump_buffer_timer = config.jump_buffer_time
 	if event.is_action_pressed("attack"):
@@ -90,6 +97,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	# 递减所有缓冲与冷却计时器
 	coyote_timer = maxf(0.0, coyote_timer - delta)
 	jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
@@ -454,6 +463,8 @@ func _update_cape(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _cape_points.is_empty():
+		_init_cape()
 	# 无敌闪烁
 	var blink_alpha: float = 1.0
 	if invuln_timer > 0.0 and int(Time.get_ticks_msec() / 55) % 2 == 0:

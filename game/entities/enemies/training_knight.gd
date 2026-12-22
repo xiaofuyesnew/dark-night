@@ -1,3 +1,4 @@
+@tool
 class_name TrainingKnight
 extends EnemyBase
 
@@ -61,6 +62,8 @@ func _on_death_custom() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	tick_common(delta)
 	if is_dead:
 		return

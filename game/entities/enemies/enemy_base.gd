@@ -1,3 +1,4 @@
+@tool
 class_name EnemyBase
 extends CharacterBody2D
 
@@ -27,6 +28,9 @@ var vfx_layer: CombatVFX = null
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		queue_redraw()
+		return
 	add_to_group("enemies")
 	_spawn_pos = global_position
 	reset_enemy()

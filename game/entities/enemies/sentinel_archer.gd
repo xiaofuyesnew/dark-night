@@ -1,3 +1,4 @@
+@tool
 class_name SentinelArcher
 extends EnemyBase
 
@@ -27,6 +28,8 @@ func _on_reset_custom() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	tick_common(delta)
 	if is_dead:
 		return

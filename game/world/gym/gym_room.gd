@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 
 ## M1 综合白盒测试房（Gym Room）
@@ -21,7 +22,12 @@ var _signs: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	_build_geometry()
+	_init_layout_data()
+	if Engine.is_editor_hint():
+		queue_redraw()
+		return
+
+	_build_physics_bodies()
 	_build_props()
 
 	player.global_position = SPAWN_POS
@@ -37,7 +43,7 @@ func _ready() -> void:
 	queue_redraw()
 
 
-func _build_geometry() -> void:
+func _init_layout_data() -> void:
 	# 房间外框实心边界
 	_solid_rects = [
 		Rect2(0, 0, 64, 1280),             # 左外墙
@@ -70,6 +76,15 @@ func _build_geometry() -> void:
 		Rect2(3040, 900, 210, 18)
 	]
 
+	# 区域引导标牌
+	_signs = [
+		{"pos": Vector2(140, 620), "title": "ZONE A · 3C 基础手感区", "sub": "测试加速急停、土狼时间、可变跳高、S+跳下穿虚线平台与顶角修正"},
+		{"pos": Vector2(1260, 260), "title": "ZONE B · 蹬墙跳竖井 & 冲刺沟壑", "sub": "按 F1 可实时开关 冲刺 / 蹬墙跳 / 二段跳 体验类恶魔城能力锁"},
+		{"pos": Vector2(2360, 620), "title": "ZONE C · 精准弹反道场", "sub": "白金闪光=可完美弹反(L/右键)并接金色反击斩 | 鲜红星芒=不可格挡(Shift冲刺闪避) | 打满黄条按J处决！"}
+	]
+
+
+func _build_physics_bodies() -> void:
 	# 构建物理静态体
 	var solid_body := StaticBody2D.new()
 	solid_body.name = "WorldSolids"
@@ -99,13 +114,6 @@ func _build_geometry() -> void:
 		oneway_body.add_child(col)
 	add_child(oneway_body)
 
-	# 区域引导标牌
-	_signs = [
-		{"pos": Vector2(140, 620), "title": "ZONE A · 3C 基础手感区", "sub": "测试加速急停、土狼时间、可变跳高、S+跳下穿虚线平台与顶角修正"},
-		{"pos": Vector2(1260, 260), "title": "ZONE B · 蹬墙跳竖井 & 冲刺沟壑", "sub": "按 F1 可实时开关 冲刺 / 蹬墙跳 / 二段跳 体验类恶魔城能力锁"},
-		{"pos": Vector2(2360, 620), "title": "ZONE C · 精准弹反道场", "sub": "白金闪光=可完美弹反(L/右键)并接金色反击斩 | 鲜红星芒=不可格挡(Shift冲刺闪避) | 打满黄条按J处决！"}
-	]
-
 
 func _build_props() -> void:
 	# 暗月篝火
@@ -133,6 +141,8 @@ func _on_room_reset() -> void:
 
 
 func _draw() -> void:
+	if _solid_rects.is_empty():
+		_init_layout_data()
 	# 1. 日式暗黑哥特背景底色 + 远景大教堂立柱与尖拱剪影
 	draw_rect(Rect2(0, 0, ROOM_RECT.size.x, ROOM_RECT.size.y), Color(0.055, 0.062, 0.092))
 
